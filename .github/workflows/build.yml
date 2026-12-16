@@ -24,7 +24,8 @@ jobs:
           apt-get update
           apt-get install -y \
           python3-colcon-common-extensions \
-          python3-rosdep
+          python3-rosdep \
+          clang-tidy
       - name: Setup Rosdep
         run: |
           rosdep init || true
@@ -36,7 +37,7 @@ jobs:
       - name: Build with colcon
         run: |
           source /opt/ros/humble/setup.bash
-          colcon build --packages-select putm_vcl_interfaces putm_vcl putm_controller vectornav vectornav_msgs putm_recorder putm_lap_timer current_predictor
+          colcon build --packages-select putm_vcl_interfaces putm_vcl putm_controller vectornav vectornav_msgs putm_recorder putm_lap_timer current_predictor --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
       - name: Colcon tests
         run: |
           source /opt/ros/humble/setup.bash
@@ -46,3 +47,7 @@ jobs:
         run: |
           source /opt/ros/humble/setup.bash
           colcon test-result --verbose
+      - name: Static analysis (clang-tidy)
+        run: |
+          clang-tidy -p build/putm_vcl src/putm_vcl/putm_vcl/src/*/*.cpp
+          clang-tidy -p build/putm_controller src/putm_controller/src/controller.cpp

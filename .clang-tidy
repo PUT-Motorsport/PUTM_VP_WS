@@ -1,0 +1,10 @@
+Checks: >
+    -*,
+    bugprone-*,
+    cppcoreguidelines-init-variables,
+    cppcoreguidelines-pro-type-cstyle-cast,
+    modernize-use-nullptr,
+    modernize-use-override,
+    -bugprone-reserved-identifier
+HeaderFilterRegex: '.*/src/putm_.*'
+WarningsAsErrors: ''
