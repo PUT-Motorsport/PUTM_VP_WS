@@ -49,5 +49,5 @@ jobs:
           colcon test-result --verbose
       - name: Static analysis (clang-tidy)
         run: |
-          clang-tidy -p build/putm_vcl src/putm_vcl/putm_vcl/src/*/*.cpp
-          clang-tidy -p build/putm_controller src/putm_controller/src/controller.cpp
+          clang-tidy -p build/putm_vcl --extra-arg=-std=c++17 src/putm_vcl/putm_vcl/src/*/*.cpp
+          clang-tidy -p build/putm_controller --extra-arg=-std=c++17 src/putm_controller/src/controller.cpp
