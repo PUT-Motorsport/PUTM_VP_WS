@@ -78,6 +78,23 @@ if not 0.0 <= regen_braking_factor <= 1.0:
     raise ValueError("REGEN_BRAKING_FACTOR must be between 0 and 1")
 
 
+enable_dv = get_bool("ENABLE_DV")
+
+
+def dv_bool(name, default=False):
+    return get_bool(name) if enable_dv else default
+
+
+dv_trajectory = next((n for n in ("straight10", "straight15", "straight25", "turn_left", "turn_right", "slalom", "uturn")
+                      if dv_bool("DV_TRAJ_" + n.upper())), "straight10")
+dv_v_max = get_int("DV_V_MAX_MM_S") / 1000.0 if enable_dv else 4.0
+dv_max_torque = get_int("DV_MAX_TORQUE_DNM") / 10.0 if enable_dv else 107.8
+dv_steering = dv_bool("DV_ENABLE_STEERING")
+dv_gear = get_int("DV_ODRIVE_GEAR_X1000") / 1000.0 if dv_steering else 0.0
+dv_odrive_sign = -1.0 if dv_steering and get_bool("DV_ODRIVE_INVERT") else 1.0
+dv_sensor_sign = -1.0 if dv_bool("DV_STEER_SENSOR_INVERT") else 1.0
+
+
 yaml_content = f"""\
 /controller:
   ros__parameters:
@@ -111,6 +128,25 @@ yaml_content = f"""\
 
     # Regenerative Braking
     regen_braking_factor: {regen_braking_factor}
+
+/dv_controller:
+  ros__parameters:
+    enable_dv: {str(enable_dv).lower()}
+    enable_steering: {str(dv_steering).lower()}
+    max_torque: {dv_max_torque}
+    odrive_gear_ratio: {dv_gear}
+    odrive_sign: {dv_odrive_sign}
+    steer_sensor_sign: {dv_sensor_sign}
+
+/dv_odometry:
+  ros__parameters:
+    steer_sensor_sign: {dv_sensor_sign}
+
+/dv_trajectory:
+  ros__parameters:
+    trajectory: {dv_trajectory}
+    v_max: {dv_v_max}
+    max_torque: {dv_max_torque}
 """
 
 OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -129,3 +165,4 @@ print(f"  TC slip ratio limit:  {tc_slip_ratio_limit}")
 print(f"  TC reduction gain:    {tc_torque_reduction_gain}")
 print(f"  Ku:                   {ku}")
 print(f"  Regen braking factor: {regen_braking_factor}")
+print(f"  DV mode:              {enable_dv}" + (f" ({dv_trajectory}, {dv_v_max} m/s, {dv_max_torque} Nm, steering {dv_steering})" if enable_dv else ""))

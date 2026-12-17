@@ -165,4 +165,79 @@ menu "PUTM Controller"
 
     endmenu
 
+menu "Driverless (DV)"
+
+    config ENABLE_DV
+        bool "Enable DV mode (dv_controller instead of controller)"
+        default n
+        help
+            The car follows a stored trajectory. Pedal above 50% engages,
+            releasing it below 30% disengages.
+
+    choice
+        prompt "Trajectory"
+        default DV_TRAJ_STRAIGHT10
+        depends on ENABLE_DV
+
+        config DV_TRAJ_STRAIGHT10
+            bool "straight10"
+        config DV_TRAJ_STRAIGHT15
+            bool "straight15"
+        config DV_TRAJ_STRAIGHT25
+            bool "straight25"
+        config DV_TRAJ_TURN_LEFT
+            bool "turn_left"
+        config DV_TRAJ_TURN_RIGHT
+            bool "turn_right"
+        config DV_TRAJ_SLALOM
+            bool "slalom"
+        config DV_TRAJ_UTURN
+            bool "uturn"
+    endchoice
+
+    config DV_V_MAX_MM_S
+        int "Maximum speed [mm/s]"
+        range 500 5500
+        default 4000
+        depends on ENABLE_DV
+        help
+            Caps the reference speed. Turns are stored with 3 m/s.
+
+    config DV_MAX_TORQUE_DNM
+        int "Maximum wheel torque [0.1 Nm]"
+        range 100 1078
+        default 1078
+        depends on ENABLE_DV
+        help
+            Per wheel. 1078 = 107.8 Nm = 9.8 Nm motor torque x 11.
+            Regenerative torque is limited to min(this, 50 Nm).
+
+    config DV_ENABLE_STEERING
+        bool "Command steering (ODrive)"
+        default n
+        depends on ENABLE_DV
+        help
+            When disabled only straight trajectories can be engaged and
+            the driver holds the steering wheel.
+
+    config DV_ODRIVE_GEAR_X1000
+        int "ODrive motor turns per steering wheel turn [x1000]"
+        range 0 200000
+        default 0
+        depends on DV_ENABLE_STEERING
+        help
+            0 means unknown: DV refuses to arm.
+
+    config DV_ODRIVE_INVERT
+        bool "Invert ODrive direction"
+        default n
+        depends on DV_ENABLE_STEERING
+
+    config DV_STEER_SENSOR_INVERT
+        bool "Invert steering wheel sensor (positive must be left)"
+        default n
+        depends on ENABLE_DV
+
+endmenu
+
 endmenu
