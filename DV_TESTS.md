@@ -4,7 +4,7 @@ Bolid sam zadaje momenty na 4 koła na prostej 5 / 10 / 15 / 20 / 25 m. **Kierow
 Odometria: VectorNav + prędkości kół. Uruchomienie: `launch/dv_test.launch.py`, ustawienia w `config/dv_test.yaml`.
 `./setup.sh`, `.config` i `vehicle.yaml` nie są do tego potrzebne.
 
-**Nic z tego nie było jeszcze budowane ani uruchamiane na bolidzie.** Kroki 1–3 zrób dzień wcześniej.
+**Nic z tego nie było jeszcze budowane ani uruchamiane na bolidzie.** Zacznij od kroków 1–3 i zostaw czas na budowanie.
 
 ## 0. Bezpieczeństwo
 
@@ -20,7 +20,7 @@ Odometria: VectorNav + prędkości kół. Uruchomienie: `launch/dv_test.launch.p
 Bolid nie ma internetu, więc kopia z laptopa do **osobnego** katalogu (`~/putm_ws` zostaje bez zmian):
 
 ```bash
-rsync -a --exclude build --exclude install --exclude log --exclude .git \
+rsync -a --exclude /build --exclude /install --exclude /log --exclude .git \
   --exclude '.config.old' --exclude 'src/Xsens_MTi_ROS_Driver_and_Ntrip_Client' \
   ~/putm/putm_ws_dv/ putm@putm.local:~/putm_ws_dv/
 ```
@@ -37,11 +37,25 @@ git -C src/putm_vcl diff
 git -C src/vectornav diff
 ```
 
-Konfigurację VectorNava weź tę z bolidu (port i pola, o których wiadomo, że tam działają):
+**VectorNav:** weź cały pakiet z bolidu (tam się buduje i działa):
 
 ```bash
-cp ~/putm_ws/src/vectornav/vectornav/config/vectornav.yaml ~/putm_ws_dv/src/vectornav/vectornav/config/
+rsync -a --exclude .git ~/putm_ws/src/vectornav/ ~/putm_ws_dv/src/vectornav/
 ```
+
+**Falowniki (warunek jazdy): muszą działać wszystkie cztery.** DV jedzie z `amk_node` z `~/putm_ws_dv`, bez
+tymczasowego wyłączania koła. Porównaj go z tym z bolidu:
+
+```bash
+F=src/putm_vcl/putm_vcl/src/amk_node/amk_node.cpp
+diff ~/putm_ws/$F ~/putm_ws_dv/$F && echo ZGODNE
+grep -n "_tq = overspeed" ~/putm_ws/$F ~/putm_ws_dv/$F     # znaki momentów mają być te same
+```
+
+Zakomentowane `front_right` w pliku z bolidu to stare obejście: **nie przenoś go**. Jeśli różnią się znaki momentów
+lub coś innego w sterowaniu falownikami, nie kopiuj na ślepo; rozstrzyga próba z kołami w powietrzu (punkt 7).
+
+Wersja z `dv` uruchamia węzły CAN bez przypisania do rdzeni (`taskset`/`chrt`), które ma `dev`.
 
 ## 3. Budowanie
 
@@ -68,6 +82,7 @@ cd ~/putm_ws_dv
 source /opt/ros/humble/setup.bash && source install/setup.bash
 export LD_LIBRARY_PATH=/home/putm/acados/lib:$LD_LIBRARY_PATH
 ls /dev/ttyUSB*                     # VectorNav; przy ostatnim sprawdzeniu portu nie było
+ip -br link | grep can              # magistrale CAN mają być UP
 ```
 
 ## 5. Wybór trajektorii i momentu
@@ -95,7 +110,7 @@ ros2 launch launch/dv_test.launch.py trajectory:=straight15 max_torque:=30 v_max
 Uruchom launch, w drugim oknie tmux (`Ctrl+B`, `C`; potem oba `source` jak wyżej):
 
 ```bash
-ros2 topic hz /vectornav/imu                 # ma płynąć, rzędu 100 Hz
+ros2 topic hz /vectornav/imu                 # rzędu 100 Hz; poniżej 50 Hz nie jedź
 ros2 topic echo /dv/odometry --field twist.twist.linear.x   # popchnij do przodu: dodatnie
 ros2 topic echo /dv/accel --field vector.x                  # przy ruszaniu do przodu: dodatnie
 ros2 topic echo /dv/odometry --field twist.twist.angular.z  # pchaj po łuku w LEWO: dodatnie
@@ -111,6 +126,8 @@ będzie pogłębiał skręt zamiast go korygować.
 
 - **Wszystkie 4 koła muszą kręcić się do przodu.** Branch DV ma inny znak momentu lewego przedniego koła niż `dev`.
 - Puszczenie gazu: koła tracą moment.
+- To pierwsze uruchomienie solvera na bolidzie. Sprawdź `ros2 topic echo /dv/debug`: element o indeksie 14 (status)
+  ma być 0, o indeksie 15 (czas w ms) wyraźnie poniżej 100. Status stale różny od 0 = nie jedź.
 
 ## 8. Przejazd
 
@@ -123,6 +140,9 @@ będzie pogłębiał skręt zamiast go korygować.
 
 Kolejność: zacznij od `straight5` przy 20 Nm; potem dłuższe przy 20 Nm; dopiero potem większy moment (30, 50, ...),
 znów zaczynając od krótkich. Każdy wariant 2–3 razy.
+
+**Po pierwszym przejeździe po ziemi**, zanim podniesiesz moment, sprawdź w nagraniu, czy przy skręcaniu bolidu
+w lewo (`angular.z` > 0) prawe koła dostają mniejszy moment niż lewe (korekta przeciwdziała). Jeśli większy, nie jedź dalej.
 
 Orientacyjnie z symulacji (uproszczony model, nie bolid):
 
@@ -143,7 +163,7 @@ Orientacyjnie z symulacji (uproszczony model, nie bolid):
 | nic po wciśnięciu gazu | nie było `ARMED` przed wciśnięciem: puść i poczekaj |
 | `ACTIVE`, ale koła stoją | brak RTD. **Puść gaz przed włączeniem RTD** |
 | `pmx_system.service działa` | punkt 4 |
-| `Działa już węzeł kontrolera` | `pgrep -af putm_controller`, zamknij stare uruchomienie |
+| `Działa już węzeł kontrolera` | `pkill -INT -f lib/putm_controller/dv_` |
 | `dv_nmpc status 4` | pojedyncze: bez znaczenia; ciągłe: puść gaz |
 
 ## 10. Po testach
