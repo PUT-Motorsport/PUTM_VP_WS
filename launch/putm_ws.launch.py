@@ -9,9 +9,10 @@ def generate_launch_description():
         ("putm_vcl", None),
         ("putm_controller", None),
         ("putm_lap_timer", None),
-        ("xsens_mti_ros2_driver", "xsens_mti_node.launch.py"),
-        ("current_predictor", "current_predictor.launch.py"),
-        ("putm_recorder", None),
+	    ("putm_recorder", None),
+       #("xsens_mti_ros2_driver", "xsens_mti_node.launch.py"),
+       ("vectornav", "vectornav.launch.py"),
+	("hesai_ros_driver", "start.py")
     ]
     
     ld = LaunchDescription()
@@ -28,29 +29,8 @@ def generate_launch_description():
                         actual_launch_file
                     ])
                 )
-            ),
-            IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(
-                    PathJoinSubstitution(
-                        [
-                            FindPackageShare("vectornav"),
-                            "launch",
-                            "vectornav.launch.py",
-                        ]
-                    )
-                )
-            ),
-            IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(
-                    PathJoinSubstitution(
-                        [
-                            FindPackageShare("putm_lap_timer"),
-                            "launch",
-                            "putm_lap_timer.launch.py",
-                        ]
-                    )
-                )
             )
         )
         
     return ld
+
