@@ -85,7 +85,7 @@ def dv_bool(name, default=False):
     return get_bool(name) if enable_dv else default
 
 
-dv_trajectory = next((n for n in ("straight10", "straight15", "straight25", "turn_left", "turn_right", "slalom", "uturn")
+dv_trajectory = next((n for n in ("straight5", "straight10", "straight15", "straight20", "straight25", "turn_left", "turn_right", "slalom", "uturn")
                       if dv_bool("DV_TRAJ_" + n.upper())), "straight10")
 dv_v_max = get_int("DV_V_MAX_MM_S") / 1000.0 if enable_dv else 4.0
 dv_max_torque = get_int("DV_MAX_TORQUE_DNM") / 10.0 if enable_dv else 107.8
@@ -93,6 +93,14 @@ dv_steering = dv_bool("DV_ENABLE_STEERING")
 dv_gear = get_int("DV_ODRIVE_GEAR_X1000") / 1000.0 if dv_steering else 0.0
 dv_odrive_sign = -1.0 if dv_steering and get_bool("DV_ODRIVE_INVERT") else 1.0
 dv_sensor_sign = -1.0 if dv_bool("DV_STEER_SENSOR_INVERT") else 1.0
+dv_no_vn = dv_bool("DV_NO_VECTORNAV")
+dv_wheelbase = get_int("DV_WHEELBASE_MM") / 1000.0 if dv_no_vn else 1.525
+dv_steer_zero = get_int("DV_STEER_ZERO") if dv_no_vn else 0
+dv_steer_gain = get_int("DV_STEER_GAIN_E3") / 1000.0 if dv_no_vn else 1.0
+
+
+dv_odrive_axis = get_int("DV_ODRIVE_AXIS") if dv_steering else 0
+dv_odrive_port = kconf.syms["DV_ODRIVE_PORT"].str_value if dv_steering else "/dev/ttyACM0"
 
 
 yaml_content = f"""\
@@ -141,6 +149,15 @@ yaml_content = f"""\
 /dv_odometry:
   ros__parameters:
     steer_sensor_sign: {dv_sensor_sign}
+    no_vectornav: {str(dv_no_vn).lower()}
+    wheelbase: {dv_wheelbase}
+    steer_zero: {dv_steer_zero}
+    steer_gain: {dv_steer_gain}
+
+/dv_odrive:
+  ros__parameters:
+    port: "{dv_odrive_port}"
+    axis: {dv_odrive_axis}
 
 /dv_trajectory:
   ros__parameters:
@@ -165,4 +182,4 @@ print(f"  TC slip ratio limit:  {tc_slip_ratio_limit}")
 print(f"  TC reduction gain:    {tc_torque_reduction_gain}")
 print(f"  Ku:                   {ku}")
 print(f"  Regen braking factor: {regen_braking_factor}")
-print(f"  DV mode:              {enable_dv}" + (f" ({dv_trajectory}, {dv_v_max} m/s, {dv_max_torque} Nm, steering {dv_steering})" if enable_dv else ""))
+print(f"  DV mode:              {enable_dv}" + (f" ({dv_trajectory}, {dv_v_max} m/s, {dv_max_torque} Nm, steering {dv_steering}, odometry " + ("steering + wheels" if dv_no_vn else "VectorNav") + ")" if enable_dv else ""))

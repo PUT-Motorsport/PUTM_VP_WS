@@ -1,0 +1,7 @@
+# Testy DV na prostych (launch/dv_test.launch.py). Plik edytowany ręcznie, setup.sh go nie nadpisuje.
+# Te same wartości można podać przy uruchomieniu, np. trajectory:=straight10 max_torque:=30
+trajectory: straight5     # straight5 | straight10 | straight15 | straight20 | straight25
+max_torque: 20            # Nm na koło, 10..107.8
+v_max: 3.0                # m/s, maks. 5
+use_steering_sensor: false  # false: NMPC przyjmuje koła na wprost (czujnik skrętu niesprawdzony)
+record: true              # nagrywanie do ~/dv_logs
