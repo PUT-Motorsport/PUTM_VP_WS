@@ -1,13 +1,14 @@
 # Testy DV: proste, różne momenty
 
 Bolid sam zadaje momenty na 4 koła na prostej 5 / 10 / 15 / 20 / 25 m. **Kierownicę trzyma kierowca** (ODrive nieużywany).
-Odometria: VectorNav + prędkości kół. Uruchomienie: `launch/dv_test.launch.py`, ustawienia w `config/dv_test.yaml`.
+Odometria: VectorNav + prędkości kół. Startuje sam z całym stackiem, ustawienia w `config/dv_test.yaml`.
 `./setup.sh`, `.config` i `vehicle.yaml` nie są do tego potrzebne.
 
-**Nic z tego nie było jeszcze budowane ani uruchamiane na bolidzie.** Zacznij od kroków 1–3 i zostaw czas na budowanie.
+**Nic z tego nie było jeszcze budowane ani uruchamiane na bolidzie.** Zacznij od kroków 1–2 i zostaw czas na budowanie.
 
 ## 0. Bezpieczeństwo
 
+- **Przy `enable: true` po każdym włączeniu bolidu pedał gazu steruje DV, a nie normalną jazdą.**
 - Przejęcie: pedał gazu **> 50%** i trzymać. Puszczenie (< 30%) = momenty 0. To jedyne przerwanie poza kill switchem.
 - **Hamulec nie przerywa DV.** Najpierw puść gaz, potem hamuj.
 - Na końcu bolid hamuje rekuperacją. Przy pełnej baterii może nie hamować: bądź gotów na hamulec.
@@ -15,87 +16,45 @@ Odometria: VectorNav + prędkości kół. Uruchomienie: `launch/dv_test.launch.p
 - Wolne miejsce: długość trajektorii + co najmniej 10 m.
 - W trybie DV nie ma normalnej jazdy pedałem: po przejeździe bolid trzeba cofnąć ręcznie.
 
-## 1. Przeniesienie kodu na bolid
+## 1. Wdrożenie (jednorazowo)
 
-Bolid nie ma internetu, więc kopia z laptopa do **osobnego** katalogu (`~/putm_ws` zostaje bez zmian):
+DV uruchamia usługa `pmx_system` razem z całym stackiem, z katalogu `~/putm_ws`. Bolid nie ma internetu, więc kopia
+z laptopa. Najpierw kopia zapasowa na bolidzie (w `~/putm_ws` były niezacommitowane zmiany):
 
 ```bash
-rsync -a --exclude /build --exclude /install --exclude /log --exclude .git \
-  --exclude '.config.old' --exclude 'src/Xsens_MTi_ROS_Driver_and_Ntrip_Client' \
-  ~/putm/putm_ws_dv/ putm@putm.local:~/putm_ws_dv/
+ssh putm@putm.local 'cp -a ~/putm_ws ~/putm_ws_backup'
+rsync -a --exclude /build --exclude /install --exclude /log --exclude .git --exclude '.config*' \
+  --exclude /config/vehicle.yaml --exclude /src/vectornav --exclude 'src/Xsens_MTi_ROS_Driver_and_Ntrip_Client' \
+  ~/putm/putm_ws_dv/ putm@putm.local:~/putm_ws/
 ```
 
-## 2. Sprawdź lokalne zmiany na bolidzie
+VectorNav i `vehicle.yaml` zostają z bolidu. `amk_node` przychodzi z laptopa (bez obejścia jednego koła, muszą działać
+**wszystkie cztery falowniki**).
 
-W `~/putm_ws` były niezacommitowane zmiany. Obejrzyj je i przenieś do `~/putm_ws_dv` to, co potrzebne do jazdy
-(CAN, falowniki, VectorNav):
+## 2. Budowanie (jednorazowo)
 
 ```bash
 ssh putm@putm.local
-cd ~/putm_ws && git status && git diff
-git -C src/putm_vcl diff
-git -C src/vectornav diff
+sudo systemctl stop pmx_system
+cd ~/putm_ws && source /opt/ros/humble/setup.bash && colcon build
 ```
 
-**VectorNav:** weź cały pakiet z bolidu (tam się buduje i działa):
+Musi skończyć się bez `Failed`. Solver wygenerowano na laptopie, a zgodność z acados na bolidzie nie jest sprawdzona.
+Jeśli budowa się nie uda, przywróć starą: `mv ~/putm_ws ~/putm_ws_dv_failed && mv ~/putm_ws_backup ~/putm_ws`.
 
-```bash
-rsync -a --exclude .git ~/putm_ws/src/vectornav/ ~/putm_ws_dv/src/vectornav/
-```
+Potem `sudo systemctl start pmx_system` albo restart bolidu.
 
-**Falowniki (warunek jazdy): muszą działać wszystkie cztery.** DV jedzie z `amk_node` z `~/putm_ws_dv`, bez
-tymczasowego wyłączania koła. Porównaj go z tym z bolidu:
+## 3. Normalne użycie
 
-```bash
-F=src/putm_vcl/putm_vcl/src/amk_node/amk_node.cpp
-diff ~/putm_ws/$F ~/putm_ws_dv/$F && echo ZGODNE
-grep -n "_tq = overspeed" ~/putm_ws/$F ~/putm_ws_dv/$F     # znaki momentów mają być te same
-```
+Włączasz bolid i DV startuje samo. Nic nie uruchamiasz.
 
-Zakomentowane `front_right` w pliku z bolidu to stare obejście: **nie przenoś go**. Jeśli różnią się znaki momentów
-lub coś innego w sterowaniu falownikami, nie kopiuj na ślepo; rozstrzyga próba z kołami w powietrzu (punkt 7).
+## 4. Zmiana trajektorii i momentu
 
-Wersja z `dv` uruchamia węzły CAN bez przypisania do rdzeni (`taskset`/`chrt`), które ma `dev`.
+Edytuj `~/putm_ws/config/dv_test.yaml`, potem **wyłącz i włącz bolid** (albo `sudo systemctl restart pmx_system`).
 
-## 3. Budowanie
-
-```bash
-cd ~/putm_ws_dv
-source /opt/ros/humble/setup.bash
-export ACADOS_INSTALL_DIR=/home/putm/acados
-colcon build --packages-up-to putm_vcl putm_controller vectornav
-```
-
-Musi skończyć się bez `Failed`. Solver wygenerowano na laptopie, a zgodność z wersją acados na bolidzie nie jest sprawdzona.
-Jeśli budowa się nie uda, zapisz błąd i nie jedź; normalny system w `~/putm_ws` działa jak dotąd.
-Bez `--symlink-install`.
-
-## 4. Start dnia (po każdym włączeniu bolidu)
-
-Usługa uruchamia normalny kontroler, który publikuje te same setpointy, więc trzeba ją zatrzymać
-(launch odmówi startu, jeśli działa):
-
-```bash
-sudo systemctl stop pmx_system.service
-tmux new -s dv                      # zerwane Wi-Fi nie zabije testu; powrót: tmux attach -t dv
-cd ~/putm_ws_dv
-source /opt/ros/humble/setup.bash && source install/setup.bash
-export LD_LIBRARY_PATH=/home/putm/acados/lib:$LD_LIBRARY_PATH
-ls /dev/ttyUSB*                     # VectorNav; przy ostatnim sprawdzeniu portu nie było
-ip -br link | grep can              # magistrale CAN mają być UP
-```
-
-## 5. Wybór trajektorii i momentu
-
-W pliku `config/dv_test.yaml` (działa od następnego uruchomienia, bez budowania) albo przy uruchomieniu:
-
-```bash
-ros2 launch launch/dv_test.launch.py
-ros2 launch launch/dv_test.launch.py trajectory:=straight15 max_torque:=30 v_max:=3
-```
-
-| Parametr | Wartości | Domyślnie |
+| Pole | Wartości | Domyślnie |
 | --- | --- | --- |
+| `enable` | `true` (DV) / `false` (normalny kontroler TV) | `true` |
 | `trajectory` | `straight5`, `straight10`, `straight15`, `straight20`, `straight25` | `straight5` |
 | `max_torque` | 10–107.8 Nm na koło | 20 |
 | `v_max` | do 5 m/s | 3 |
@@ -105,9 +64,19 @@ ros2 launch launch/dv_test.launch.py trajectory:=straight15 max_torque:=30 v_max
 `max_torque` to **limit**, nie stały moment. Ogranicza też planowane przyspieszenie i hamowanie
 (ok. 0,058 m/s² na każdy 1 Nm, najwyżej 5,8). Na krótkiej prostej i przy małym `v_max` wysoki limit nie musi zostać osiągnięty.
 
+## 5. Podgląd
+
+```bash
+journalctl -u pmx_system -f | grep -E "DV|ARMED|ACTIVE|FINISHED|uzbrajam|Trajektoria"
+```
+
+Po starcie ma być linia `DV test: ...` z wybraną trajektorią. `DV NIE WYSTARTOWAŁ: ...` oznacza błąd w yamlu
+(działa wtedy tylko CAN, bez kontrolera). Do poleceń `ros2` w sesji SSH:
+`source /opt/ros/humble/setup.bash && source ~/putm_ws/install/setup.bash`.
+
 ## 6. Kontrole przed pierwszą jazdą (bez RTD)
 
-Uruchom launch, w drugim oknie tmux (`Ctrl+B`, `C`; potem oba `source` jak wyżej):
+W sesji SSH (oba `source` z punktu 5; `ls /dev/ttyUSB*` musi pokazać VectorNav, `ip -br link | grep can` magistrale UP):
 
 ```bash
 ros2 topic hz /vectornav/imu                 # rzędu 100 Hz; poniżej 50 Hz nie jedź
@@ -122,7 +91,7 @@ będzie pogłębiał skręt zamiast go korygować.
 
 ## 7. Koła w powietrzu (obowiązkowo)
 
-`straight5`, `max_torque:=10`. RTD jak zwykle, poczekaj na `IDLE -> ARMED`, wciśnij gaz > 50%.
+W yamlu `straight5`, `max_torque: 10`, restart. RTD jak zwykle, poczekaj na `IDLE -> ARMED`, wciśnij gaz > 50%.
 
 - **Wszystkie 4 koła muszą kręcić się do przodu.** Branch DV ma inny znak momentu lewego przedniego koła niż `dev`.
 - Puszczenie gazu: koła tracą moment.
@@ -132,11 +101,10 @@ będzie pogłębiał skręt zamiast go korygować.
 ## 8. Przejazd
 
 1. Bolid stoi w miejscu startu, koła na wprost, nieruchomo co najmniej 5 s (zerowanie żyroskopu).
-2. RTD, pedał puszczony.
-3. Uruchom launch. Czekaj na `IDLE -> ARMED (gotowy, pedał puszczony)`.
-4. Wciśnij gaz > 50% i trzymaj. Kierownica na wprost. Komunikat `ARMED -> ACTIVE`.
-5. Po `FINISHED` puść gaz, zahamuj, jeśli trzeba.
-6. `Ctrl+C`, cofnij bolid. Następny przejazd od punktu 1.
+2. RTD, pedał puszczony. W logu `IDLE -> ARMED (gotowy, pedał puszczony)`.
+3. Wciśnij gaz > 50% i trzymaj, kierownica na wprost: `ARMED -> ACTIVE`.
+4. Po `FINISHED` puść gaz, zahamuj, jeśli trzeba.
+5. Cofnij bolid i powtórz od punktu 1. Restart potrzebny tylko po zmianie yamla.
 
 Kolejność: zacznij od `straight5` przy 20 Nm; potem dłuższe przy 20 Nm; dopiero potem większy moment (30, 50, ...),
 znów zaczynając od krótkich. Każdy wariant 2–3 razy.
@@ -162,17 +130,17 @@ Orientacyjnie z symulacji (uproszczony model, nie bolid):
 | `Nie uzbrajam: bolid się porusza` | stań |
 | nic po wciśnięciu gazu | nie było `ARMED` przed wciśnięciem: puść i poczekaj |
 | `ACTIVE`, ale koła stoją | brak RTD. **Puść gaz przed włączeniem RTD** |
-| `pmx_system.service działa` | punkt 4 |
+| `DV NIE WYSTARTOWAŁ` | treść komunikatu: błąd w `dv_test.yaml` albo brak zbudowanego pakietu |
 | `Działa już węzeł kontrolera` | `pkill -INT -f lib/putm_controller/dv_` |
 | `dv_nmpc status 4` | pojedyncze: bez znaczenia; ciągłe: puść gaz |
 
 ## 10. Po testach
 
-```bash
-sudo systemctl start pmx_system.service      # powrót do normalnego systemu
-```
+W `dv_test.yaml` ustaw `enable: false` i zrestartuj bolid: wraca normalny kontroler TV z Xsensem. Stary stan w całości
+przywraca kopia `~/putm_ws_backup` (i ponowne `colcon build`).
 
-Nagrania są w `~/dv_logs/<data>_<trajektoria>_<moment>_<prędkość>`; na laptopa:
+Nagrywanie trwa od startu do wyłączenia, więc pilnuj miejsca na dysku (`df -h ~`). Po odcięciu zasilania nagranie może
+wymagać `ros2 bag reindex <katalog>`. Kopiowanie na laptopa:
 
 ```bash
 scp -r putm@putm.local:~/dv_logs ~/putm/dv_logs

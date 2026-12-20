@@ -1,6 +1,7 @@
 """Testy DV na prostych: CAN/falowniki + VectorNav + węzły DV + nagrywanie. Bez skrętu (kierownicę trzyma kierowca).
 
 ros2 launch launch/dv_test.launch.py [trajectory:=straight10] [max_torque:=30] [v_max:=3.0]
+Normalnie uruchamia go launch/putm_ws.launch.py (usługa), gdy w yamlu jest enable: true.
 Domyślne wartości: config/dv_test.yaml. hardware:=false pomija CAN i VectorNav (próba na sztucznym bolidzie).
 """
 import os
@@ -28,7 +29,7 @@ def include(package, name):
     return IncludeLaunchDescription(PythonLaunchDescriptionSource(path))
 
 
-def setup(context):
+def start(context):
     cfg = {"hardware": True, **yaml.safe_load(CONFIG.read_text())}
     for name in ARGS:
         value = context.launch_configurations.get(name, "")
@@ -44,10 +45,6 @@ def setup(context):
         raise RuntimeError(f"max_torque={max_torque} poza zakresem 10..107.8 Nm")
     if not 0 < v_max <= 5:
         raise RuntimeError(f"v_max={v_max} poza zakresem (0, 5] m/s")
-    # usługa uruchamia kontroler TV, który publikuje te same setpointy
-    if cfg["hardware"] and subprocess.run(["systemctl", "is-active", "--quiet", "pmx_system.service"]).returncode == 0:
-        raise RuntimeError("pmx_system.service działa. Najpierw: sudo systemctl stop pmx_system.service")
-
     # drugi kontroler albo stary dv_trajectory (inna długość!) z poprzedniego uruchomienia
     if subprocess.run(["pgrep", "-f", "lib/putm_controller/(controller|dv_controller|dv_trajectory)"],
                       stdout=subprocess.DEVNULL).returncode == 0:
@@ -69,6 +66,16 @@ def setup(context):
         out.parent.mkdir(exist_ok=True)
         actions.append(ExecuteProcess(cmd=["ros2", "bag", "record", "-o", str(out), *TOPICS], output="log"))
     return actions
+
+
+def setup(context):
+    # usługa restartuje launch po błędzie w pętli, więc przy złych ustawieniach zostaje CAN bez kontrolera
+    try:
+        return start(context)
+    except Exception as error:
+        hardware = context.launch_configurations.get("hardware", "true") != "false"
+        return [LogInfo(msg=f"DV NIE WYSTARTOWAŁ: {error}")] + (
+            [include("putm_vcl", "putm_vcl.launch.py")] if hardware else [])
 
 
 def generate_launch_description():

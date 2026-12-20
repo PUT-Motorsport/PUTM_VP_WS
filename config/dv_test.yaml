@@ -1,5 +1,6 @@
-# Testy DV na prostych (launch/dv_test.launch.py). Plik edytowany ręcznie, setup.sh go nie nadpisuje.
-# Te same wartości można podać przy uruchomieniu, np. trajectory:=straight10 max_torque:=30
+# Testy DV na prostych. Plik edytowany ręcznie, setup.sh go nie nadpisuje.
+# Czytany przy starcie usługi: po zmianie zrestartuj bolid (albo sudo systemctl restart pmx_system).
+enable: true              # true: po włączeniu bolidu startuje DV; false: normalny kontroler TV
 trajectory: straight5     # straight5 | straight10 | straight15 | straight20 | straight25
 max_torque: 20            # Nm na koło, 10..107.8
 v_max: 3.0                # m/s, maks. 5
